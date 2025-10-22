@@ -1,0 +1,7 @@
+{
+  "name": "Delivery Receipt Scanner",
+  "description": "An application for delivery drivers to scan receipts using their camera. It utilizes AI to automatically extract customer name, phone number, order details, address, and price from the image.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
