@@ -1,6 +1,5 @@
-
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import type { ScannedOrder } from './types';
+import type { ScannedOrder, User } from './types';
 import { analyzeReceipt } from './services/geminiService';
 import CameraCapture from './components/CameraCapture';
 import ResultDisplay from './components/ResultDisplay';
@@ -9,69 +8,108 @@ import SpinnerIcon from './components/icons/SpinnerIcon';
 import ScanOptionsDialog from './components/ScanOptionsDialog';
 import LoginScreen from './components/LoginScreen';
 import SubscriptionScreen from './components/SubscriptionScreen';
+import ConfirmationDialog from './components/ConfirmationDialog';
+import LogOutIcon from './components/icons/LogOutIcon';
 
 const App: React.FC = () => {
-  const [authState, setAuthState] = useState({ isLoggedIn: false, isSubscribed: false, isLoading: true });
+  const [authState, setAuthState] = useState<{
+    isLoggedIn: boolean;
+    isSubscribed: boolean;
+    isLoading: boolean;
+    currentUser: User | null;
+  }>({ isLoggedIn: false, isSubscribed: false, isLoading: true, currentUser: null });
   const [showCamera, setShowCamera] = useState<boolean>(false);
   const [showScanOptions, setShowScanOptions] = useState<boolean>(false);
   const [scannedOrders, setScannedOrders] = useState<ScannedOrder[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [orderToDelete, setOrderToDelete] = useState<ScannedOrder | null>(null);
 
   useEffect(() => {
     try {
-      const storedAuth = localStorage.getItem('deliveryAppAuth');
-      if (storedAuth) {
-        const { isLoggedIn, isSubscribed, expiry } = JSON.parse(storedAuth);
-        if (isLoggedIn && isSubscribed && new Date().getTime() < expiry) {
-          setAuthState({ isLoggedIn: true, isSubscribed: true, isLoading: false });
-        } else if (isLoggedIn) {
-          setAuthState({ isLoggedIn: true, isSubscribed: false, isLoading: false });
+      const currentUserPhone = localStorage.getItem('deliveryAppCurrentUserPhone');
+      if (currentUserPhone) {
+        const usersJSON = localStorage.getItem('deliveryAppUsers');
+        const users: User[] = usersJSON ? JSON.parse(usersJSON) : [];
+        const currentUser = users.find(u => u.phone === currentUserPhone);
+
+        if (currentUser) {
+          const subscriptionsJSON = localStorage.getItem('deliveryAppSubscriptions');
+          const subscriptions: { [phone: string]: { expiry: number } } = subscriptionsJSON ? JSON.parse(subscriptionsJSON) : {};
+          const userSubscription = subscriptions[currentUser.phone];
+
+          if (userSubscription && new Date().getTime() < userSubscription.expiry) {
+            setAuthState({ isLoggedIn: true, isSubscribed: true, isLoading: false, currentUser });
+          } else {
+            setAuthState({ isLoggedIn: true, isSubscribed: false, isLoading: false, currentUser });
+          }
         } else {
-           setAuthState({ isLoggedIn: false, isSubscribed: false, isLoading: false });
+          localStorage.removeItem('deliveryAppCurrentUserPhone');
+          setAuthState({ isLoggedIn: false, isSubscribed: false, isLoading: false, currentUser: null });
         }
       } else {
-         setAuthState({ isLoggedIn: false, isSubscribed: false, isLoading: false });
+        setAuthState({ isLoggedIn: false, isSubscribed: false, isLoading: false, currentUser: null });
       }
     } catch (e) {
       console.error("Failed to load auth state from localStorage", e);
-      setAuthState({ isLoggedIn: false, isSubscribed: false, isLoading: false });
+      setAuthState({ isLoggedIn: false, isSubscribed: false, isLoading: false, currentUser: null });
     }
   }, []);
   
   useEffect(() => {
-    if (!authState.isLoggedIn || !authState.isSubscribed) return;
+    if (!authState.currentUser) return;
     try {
-      const storedOrders = localStorage.getItem('scannedOrders');
+      const storedOrders = localStorage.getItem(`scannedOrders_${authState.currentUser.phone}`);
       if (storedOrders) {
         setScannedOrders(JSON.parse(storedOrders));
+      } else {
+        setScannedOrders([]);
       }
     } catch (e) {
       console.error("Failed to load orders from localStorage", e);
     }
-  }, [authState.isLoggedIn, authState.isSubscribed]);
+  }, [authState.currentUser]);
 
   useEffect(() => {
-    if (!authState.isLoggedIn || !authState.isSubscribed) return;
+    if (!authState.currentUser) return;
     try {
-      localStorage.setItem('scannedOrders', JSON.stringify(scannedOrders));
+      localStorage.setItem(`scannedOrders_${authState.currentUser.phone}`, JSON.stringify(scannedOrders));
     } catch (e) {
       console.error("Failed to save orders to localStorage", e);
     }
-  }, [scannedOrders, authState.isLoggedIn, authState.isSubscribed]);
+  }, [scannedOrders, authState.currentUser]);
 
-  const handleLoginSuccess = () => {
-    const authData = { isLoggedIn: true, isSubscribed: false, expiry: null };
-    localStorage.setItem('deliveryAppAuth', JSON.stringify(authData));
-    setAuthState({ isLoggedIn: true, isSubscribed: false, isLoading: false });
+  const handleLoginSuccess = (user: User) => {
+    localStorage.setItem('deliveryAppCurrentUserPhone', user.phone);
+    const subscriptionsJSON = localStorage.getItem('deliveryAppSubscriptions');
+    const subscriptions = subscriptionsJSON ? JSON.parse(subscriptionsJSON) : {};
+    const userSubscription = subscriptions[user.phone];
+
+    if (userSubscription && new Date().getTime() < userSubscription.expiry) {
+      setAuthState({ isLoggedIn: true, isSubscribed: true, isLoading: false, currentUser: user });
+    } else {
+      setAuthState({ isLoggedIn: true, isSubscribed: false, isLoading: false, currentUser: user });
+    }
   };
 
   const handleSubscriptionSuccess = () => {
+    if (!authState.currentUser) return;
+
+    const subscriptionsJSON = localStorage.getItem('deliveryAppSubscriptions');
+    const subscriptions = subscriptionsJSON ? JSON.parse(subscriptionsJSON) : {};
+
     const weekFromNow = new Date().getTime() + 7 * 24 * 60 * 60 * 1000;
-    const authData = { isLoggedIn: true, isSubscribed: true, expiry: weekFromNow };
-    localStorage.setItem('deliveryAppAuth', JSON.stringify(authData));
-    setAuthState({ isLoggedIn: true, isSubscribed: true, isLoading: false });
+    subscriptions[authState.currentUser.phone] = { expiry: weekFromNow };
+
+    localStorage.setItem('deliveryAppSubscriptions', JSON.stringify(subscriptions));
+    setAuthState(prev => ({ ...prev, isSubscribed: true }));
+  };
+  
+  const handleLogout = () => {
+    localStorage.removeItem('deliveryAppCurrentUserPhone');
+    setAuthState({ isLoggedIn: false, isSubscribed: false, isLoading: false, currentUser: null });
+    setScannedOrders([]);
   };
 
 
@@ -131,6 +169,21 @@ const App: React.FC = () => {
     event.target.value = '';
   };
 
+  const handleDeleteRequest = (order: ScannedOrder) => {
+    setOrderToDelete(order);
+  };
+
+  const handleConfirmDelete = () => {
+    if (orderToDelete) {
+      setScannedOrders(prevOrders => prevOrders.filter(o => o.id !== orderToDelete.id));
+      setOrderToDelete(null);
+    }
+  };
+
+  const handleCancelDelete = () => {
+    setOrderToDelete(null);
+  };
+
   if (authState.isLoading) {
     return (
         <div className="min-h-screen bg-gray-900 text-white flex flex-col items-center justify-center p-4">
@@ -144,12 +197,19 @@ const App: React.FC = () => {
   }
 
   if (!authState.isSubscribed) {
-    return <SubscriptionScreen onSubscriptionSuccess={handleSubscriptionSuccess} />;
+    return <SubscriptionScreen onSubscriptionSuccess={handleSubscriptionSuccess} currentUser={authState.currentUser} />;
   }
 
 
   return (
     <div className="min-h-screen bg-gray-900 text-white flex flex-col items-center p-4" dir="rtl">
+      <ConfirmationDialog
+        isOpen={!!orderToDelete}
+        onConfirm={handleConfirmDelete}
+        onCancel={handleCancelDelete}
+        message={`هل أنت متأكد أنك تريد حذف وصل الزبون "${orderToDelete?.customerName}"؟ لا يمكن التراجع عن هذا الإجراء.`}
+      />
+      
       <ScanOptionsDialog 
         isOpen={showScanOptions}
         onCamera={handleSelectCamera}
@@ -173,8 +233,17 @@ const App: React.FC = () => {
       )}
       
       <header className="w-full max-w-md text-center py-6 sticky top-0 bg-gray-900 z-10">
-        <h1 className="text-4xl font-bold text-blue-400">إدارة وصولات التوصيل</h1>
-        <p className="text-gray-400 mt-2">امسح، أدر، وتواصل مع زبائنك بسهولة</p>
+        <div className="relative">
+          <h1 className="text-4xl font-bold text-blue-400">إدارة وصولات التوصيل</h1>
+          <p className="text-gray-400 mt-2">مرحباً, {authState.currentUser?.name}!</p>
+          <button 
+            onClick={handleLogout} 
+            aria-label="تسجيل الخروج" 
+            className="absolute top-1/2 left-0 -translate-y-1/2 text-gray-400 hover:text-white p-2 rounded-full hover:bg-gray-700 transition-colors"
+          >
+              <LogOutIcon className="w-7 h-7" />
+          </button>
+        </div>
       </header>
 
       <main className="flex-grow flex flex-col items-center w-full max-w-md space-y-6 pb-24">
@@ -195,7 +264,7 @@ const App: React.FC = () => {
         {scannedOrders.length > 0 ? (
           <div className="w-full space-y-6">
             {scannedOrders.map(order => (
-              <ResultDisplay key={order.id} details={order} />
+              <ResultDisplay key={order.id} details={order} onDelete={() => handleDeleteRequest(order)} />
             ))}
           </div>
         ) : (

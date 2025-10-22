@@ -1,11 +1,11 @@
-
 import React, { useState } from 'react';
 import UserIcon from './icons/UserIcon';
 import PhoneIcon from './icons/PhoneIcon';
 import LockIcon from './icons/LockIcon';
+import type { User } from '../types';
 
 interface LoginScreenProps {
-  onLoginSuccess: () => void;
+  onLoginSuccess: (user: User) => void;
 }
 
 const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
@@ -14,28 +14,49 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !phone || !password) {
-      setError('يرجى ملء جميع الحقول للمتابعة.');
+    if (!phone || !password) {
+      setError('يرجى إدخال رقم الهاتف والرمز السري.');
       return;
     }
     setError('');
-    // In a real app, you would verify credentials with a backend server.
-    // Here, we'll just simulate a successful login.
-    onLoginSuccess();
+
+    const usersJSON = localStorage.getItem('deliveryAppUsers');
+    const users: User[] = usersJSON ? JSON.parse(usersJSON) : [];
+    
+    const existingUser = users.find(user => user.phone === phone);
+
+    if (existingUser) {
+      // Login attempt
+      if (existingUser.password === password) {
+        onLoginSuccess(existingUser);
+      } else {
+        setError('الرمز السري غير صحيح. يرجى المحاولة مرة أخرى.');
+      }
+    } else {
+      // Registration attempt
+      if (!name) {
+        setError('مستخدم غير موجود. يرجى إدخال اسمك الكامل للتسجيل.');
+        return;
+      }
+      const newUser: User = { name, phone, password };
+      const newUsers = [...users, newUser];
+      localStorage.setItem('deliveryAppUsers', JSON.stringify(newUsers));
+      onLoginSuccess(newUser);
+    }
   };
 
   return (
     <div className="min-h-screen bg-gray-900 text-white flex flex-col items-center justify-center p-4" dir="rtl">
       <div className="w-full max-w-md">
         <header className="text-center mb-8">
-            <h1 className="text-4xl font-bold text-blue-400">تسجيل دخول المندوب</h1>
+            <h1 className="text-4xl font-bold text-blue-400">تسجيل الدخول / إنشاء حساب</h1>
             <p className="text-gray-400 mt-2">أدخل بياناتك للوصول إلى لوحة التحكم</p>
         </header>
         <main>
           <form 
-            onSubmit={handleLogin} 
+            onSubmit={handleSubmit} 
             className="bg-gray-800 p-8 rounded-xl shadow-lg space-y-6"
           >
             <div className="relative">
@@ -44,11 +65,10 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
               </span>
               <input
                 type="text"
-                placeholder="اسم المندوب"
+                placeholder="الاسم الكامل (للتسجيل الجديد)"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="w-full bg-gray-700 text-white placeholder-gray-500 border border-gray-600 rounded-lg py-3 px-4 pr-10 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                required
               />
             </div>
             <div className="relative">
@@ -84,7 +104,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
               type="submit"
               className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition-transform transform hover:scale-105 shadow-lg"
             >
-              تسجيل الدخول
+              دخول / تسجيل
             </button>
           </form>
         </main>

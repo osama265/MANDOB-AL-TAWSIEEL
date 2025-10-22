@@ -1,4 +1,3 @@
-
 import React from 'react';
 import type { ScannedOrder } from '../types';
 import UserIcon from './icons/UserIcon';
@@ -7,9 +6,11 @@ import PackageIcon from './icons/PackageIcon';
 import MapPinIcon from './icons/MapPinIcon';
 import DollarSignIcon from './icons/DollarSignIcon';
 import WhatsAppIcon from './icons/WhatsAppIcon';
+import TrashIcon from './icons/TrashIcon';
 
 interface ResultDisplayProps {
   details: ScannedOrder;
+  onDelete: () => void;
 }
 
 const InfoRow: React.FC<{ icon: React.ReactNode; label: string; value: React.ReactNode }> = ({ icon, label, value }) => (
@@ -48,12 +49,21 @@ const getWhatsAppLink = (details: ScannedOrder): string => {
     return `https://wa.me/${iraqiPhoneNumber}?text=${encodedMessage}`;
 };
 
-const ResultDisplay: React.FC<ResultDisplayProps> = ({ details }) => {
+const ResultDisplay: React.FC<ResultDisplayProps> = ({ details, onDelete }) => {
   const whatsappUrl = getWhatsAppLink(details);
   
   return (
     <div className="w-full max-w-md mx-auto bg-gray-800 rounded-xl shadow-lg overflow-hidden">
-      <img src={details.image} alt="صورة الوصل" className="w-full h-48 object-cover" />
+      <div className="relative">
+        <img src={details.image} alt="صورة الوصل" className="w-full h-48 object-cover" />
+        <button
+          onClick={onDelete}
+          className="absolute top-3 right-3 bg-black bg-opacity-60 p-2 rounded-full text-white hover:bg-red-600 hover:text-white transition-all duration-200 ease-in-out transform hover:scale-110"
+          aria-label="حذف الوصل"
+        >
+          <TrashIcon className="w-5 h-5" />
+        </button>
+      </div>
       <div className="p-6 space-y-1">
           <InfoRow icon={<UserIcon className="w-6 h-6"/>} label="اسم الزبون" value={details.customerName} />
           <InfoRow 

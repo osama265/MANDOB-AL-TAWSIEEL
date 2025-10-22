@@ -2,15 +2,17 @@ import React, { useState, useRef } from 'react';
 import { analyzePaymentScreenshot } from '../services/geminiService';
 import UploadIcon from './icons/UploadIcon';
 import SpinnerIcon from './icons/SpinnerIcon';
+import type { User } from '../types';
 
 interface SubscriptionScreenProps {
   onSubscriptionSuccess: () => void;
+  currentUser: User | null;
 }
 
 const ZAIN_CASH_NUMBER = "07700895638";
 const SUBSCRIPTION_AMOUNT = "5,000";
 
-const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({ onSubscriptionSuccess }) => {
+const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({ onSubscriptionSuccess, currentUser }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -23,6 +25,12 @@ const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({ onSubscriptionS
   const handleFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
+
+    if (!currentUser) {
+      setError("خطأ: لم يتم التعرف على المستخدم الحالي. يرجى تسجيل الدخول مرة أخرى.");
+      setIsLoading(false);
+      return;
+    }
 
     setIsLoading(true);
     setError('');
@@ -42,8 +50,9 @@ const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({ onSubscriptionS
             return;
           }
 
+          const storageKey = `usedTransactionIds_${currentUser.phone}`;
           // 2. Check for reuse
-          const storedIdsJSON = localStorage.getItem('usedTransactionIds');
+          const storedIdsJSON = localStorage.getItem(storageKey);
           const usedTransactionIds: string[] = storedIdsJSON ? JSON.parse(storedIdsJSON) : [];
 
           if (usedTransactionIds.includes(verificationResult.transactionId)) {
@@ -55,7 +64,7 @@ const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({ onSubscriptionS
           // 3. Proceed with other checks
           if (verificationResult.isRecipientCorrect && verificationResult.isAmountCorrect && verificationResult.isDateCorrect && verificationResult.isStatusSuccess) {
             const newUsedIds = [...usedTransactionIds, verificationResult.transactionId];
-            localStorage.setItem('usedTransactionIds', JSON.stringify(newUsedIds));
+            localStorage.setItem(storageKey, JSON.stringify(newUsedIds));
             onSubscriptionSuccess();
           } else {
             const errorMessage = verificationResult.failureReason || "فشل التحقق من الدفع. يرجى مراجعة بيانات الوصل والتأكد من أنه وصل لعملية ناجحة.";
@@ -94,7 +103,7 @@ const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({ onSubscriptionS
         <header className="mb-6">
           <h1 className="text-3xl font-bold text-blue-400">تفعيل الاشتراك</h1>
           <p className="text-gray-400 mt-2">
-            لتفعيل اشتراكك الأسبوعي، يرجى اتباع الخطوات التالية بدقة.
+            مرحباً <span className="font-bold">{currentUser?.name}</span>. لتفعيل اشتراكك الأسبوعي، يرجى اتباع الخطوات التالية.
           </p>
         </header>
 
